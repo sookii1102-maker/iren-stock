@@ -1,0 +1,400 @@
+<html lang="ko">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="theme-color" content="#0f172a">
+    <meta name="apple-mobile-web-app-capable" content="yes">
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+    <meta name="apple-mobile-web-app-title" content="아이렌 탐색기">
+    <link rel="manifest" href="./manifest.webmanifest">
+    <link rel="apple-touch-icon" href="./icons/app-icon.svg">
+    <title>아이렌의 자가증식 탐색기</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <style>
+        .custom-scrollbar::-webkit-scrollbar { width: 6px; }
+        .custom-scrollbar::-webkit-scrollbar-track { background: #f1f5f9; }
+        .custom-scrollbar::-webkit-scrollbar-thumb { background: #cbd5e1; border-radius: 3px; }
+    </style>
+</head>
+<body class="bg-slate-100 text-slate-800 font-sans min-h-screen pb-10">
+    <div class="max-w-6xl mx-auto pt-6 px-4">
+        
+        <header class="mb-6 text-center">
+            <h1 class="text-3xl font-extrabold text-slate-900 flex items-center justify-center gap-2">
+                <span>⚡</span> 아이렌의 세력/고래 수급 탐색기
+            </h1>
+            <p class="text-sm text-slate-500 mt-2">우주/전력/인프라 통합 포트폴리오 (GitHub 호스팅 버전)</p>
+        </header>
+
+        <div class="bg-white rounded-2xl shadow-sm border border-slate-200 p-5 mb-6">
+            <div class="grid grid-cols-2 md:grid-cols-4 lg:grid-cols-7 gap-4">
+                <div>
+                    <label class="block text-[11px] font-bold text-slate-500 uppercase mb-1">섹터</label>
+                    <select id="filter-sector" class="w-full p-2 border border-slate-300 rounded-lg text-sm focus:ring-2 focus:ring-blue-500 outline-none">
+                        <option value="ALL">전체</option>
+                        <option value="반도체">반도체</option>
+                        <option value="전력망">전력망/인프라</option>
+                        <option value="우주항공">우주항공</option>
+                        <option value="하드웨어">하드웨어/기기</option>
+                        <option value="소프트웨어">소프트웨어</option>
+                        <option value="ETF">ETF</option>
+                    </select>
+                </div>
+                <div class="col-span-2 md:col-span-1 lg:col-span-2 bg-purple-50 p-2 rounded-lg border border-purple-100">
+                    <label class="block text-[11px] font-extrabold text-purple-700 uppercase mb-1">최소 AI 점수 (<span id="ai-val" class="text-purple-900">0</span>점)</label>
+                    <input type="range" id="filter-ai" min="0" max="99" value="0" step="1" class="w-full mt-2 accent-purple-600">
+                </div>
+                <div>
+                    <label class="block text-[11px] font-bold text-slate-500 uppercase mb-1">하락률 (<span id="dip-val" class="text-rose-500">0%</span>)</label>
+                    <input type="range" id="filter-dip" min="0" max="50" value="0" step="5" class="w-full mt-2 accent-rose-500">
+                </div>
+            </div>
+            <div class="flex justify-between items-center mt-4 pt-4 border-t border-slate-100">
+                <span class="text-sm font-medium text-slate-600">조건 일치: <strong id="result-count" class="text-blue-600 text-lg">0</strong> 종목</span>
+                <div class="flex items-center gap-3">
+                    <span id="last-updated" class="text-xs text-slate-500">시세 업데이트 전</span>
+                    <button id="refresh-btn" class="px-3 py-1.5 rounded-lg bg-slate-800 text-white text-xs font-bold hover:bg-slate-900 transition-colors">최신값 갱신</button>
+                </div>
+            </div>
+        </div>
+
+        <div id="stock-container" class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-5 max-h-[700px] overflow-y-auto custom-scrollbar p-1">
+            <!-- 자바스크립트로 렌더링 -->
+        </div>
+    </div>
+
+    <script>
+        const db = [
+            // 핵심 1티어
+            { name: "아이렌", ticker: "IREN", market: "US", sector: "전력망", dip: 18, aiScore: 96, yahoo: "IREN", price: 9.42, per: 14.2, pbr: 1.8, whaleFlow: null, institutionOwn: null, shortRatio: null, url: "https://finviz.com/quote.ashx?t=IREN" },
+            { name: "비스트라", ticker: "VST", market: "US", sector: "전력망", dip: 10, aiScore: 95, yahoo: "VST", price: 86.75, per: 21.4, pbr: 4.9, whaleFlow: null, institutionOwn: null, shortRatio: null, url: "https://finviz.com/quote.ashx?t=VST" },
+            { name: "LS일렉트릭", ticker: "010120", market: "KR", sector: "전력망", dip: 15, aiScore: 94, yahoo: "010120.KS", price: 208500, per: 24.7, pbr: 3.5, whaleFlow: null, institutionOwn: null, shortRatio: null, url: "https://finance.naver.com/item/frgn.naver?code=010120" },
+            { name: "SK하이닉스", ticker: "000660", market: "KR", sector: "반도체", dip: 3, aiScore: 92, yahoo: "000660.KS", price: 233500, per: 15.8, pbr: 2.3, whaleFlow: null, institutionOwn: null, shortRatio: null, url: "https://finance.naver.com/item/frgn.naver?code=000660" },
+            // 우주/양자
+            { name: "로켓랩", ticker: "RKLB", market: "US", sector: "우주항공", dip: 12, aiScore: 89, yahoo: "RKLB", price: 21.33, per: null, pbr: 8.7, whaleFlow: null, institutionOwn: null, shortRatio: null, url: "https://finviz.com/quote.ashx?t=RKLB" },
+            { name: "아이온큐", ticker: "IONQ", market: "US", sector: "소프트웨어", dip: 35, aiScore: 76, yahoo: "IONQ", price: 9.88, per: null, pbr: 6.1, whaleFlow: null, institutionOwn: null, shortRatio: null, url: "https://finviz.com/quote.ashx?t=IONQ" },
+            { name: "한화시스템", ticker: "272210", market: "KR", sector: "우주항공", dip: 10, aiScore: 84, yahoo: "272210.KS", price: 22150, per: 18.4, pbr: 1.5, whaleFlow: null, institutionOwn: null, shortRatio: null, url: "https://finance.naver.com/item/frgn.naver?code=272210" },
+            // 반도체 & 빅테크
+            { name: "엔비디아", ticker: "NVDA", market: "US", sector: "반도체", dip: 5, aiScore: 88, yahoo: "NVDA", price: 121.66, per: 61.2, pbr: 44.3, whaleFlow: null, institutionOwn: null, shortRatio: null, url: "https://finviz.com/quote.ashx?t=NVDA" },
+            { name: "삼성전자", ticker: "005930", market: "KR", sector: "반도체", dip: 3, aiScore: 78, yahoo: "005930.KS", price: 82400, per: 17.1, pbr: 1.6, whaleFlow: null, institutionOwn: null, shortRatio: null, url: "https://finance.naver.com/item/frgn.naver?code=005930" },
+            // ETF 방어선
+            { name: "KODEX 미국S&P500", ticker: "ETF", market: "KR", sector: "ETF", yahoo: "379780.KS", dip: 3, aiScore: 90, price: 19580, per: null, pbr: null, whaleFlow: null, institutionOwn: null, shortRatio: null, url: "https://finance.naver.com/sise/etf.naver" },
+            { name: "KODEX 미국나스닥100", ticker: "ETF", market: "KR", sector: "ETF", yahoo: "379810.KS", dip: 5, aiScore: 88, price: 21245, per: null, pbr: null, whaleFlow: null, institutionOwn: null, shortRatio: null, url: "https://finance.naver.com/sise/etf.naver" }
+        ];
+
+        const AUTO_REFRESH_MS = 3 * 60 * 1000;
+
+        const elContainer = document.getElementById('stock-container');
+        const elCount = document.getElementById('result-count');
+        const filterSector = document.getElementById('filter-sector');
+        const filterAi = document.getElementById('filter-ai');
+        const filterDip = document.getElementById('filter-dip');
+        const refreshBtn = document.getElementById('refresh-btn');
+        const lastUpdated = document.getElementById('last-updated');
+
+        function formatPrice(stock) {
+            if (typeof stock.price !== 'number' || Number.isNaN(stock.price)) return '-';
+            return stock.market === 'KR'
+                ? `${Math.round(stock.price).toLocaleString('ko-KR')}원`
+                : `$${stock.price.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+        }
+
+        function formatMetric(value) {
+            if (value === null || value === undefined || Number.isNaN(value)) return '-';
+            return Number(value).toFixed(1);
+        }
+
+        function formatPercent(value, signed = false) {
+            if (value === null || value === undefined || Number.isNaN(value)) return '-';
+            const sign = signed && Number(value) > 0 ? '+' : '';
+            return `${sign}${Number(value).toFixed(1)}%`;
+        }
+
+        function toNumber(raw, keepSign = true) {
+            if (raw === null || raw === undefined) return null;
+            let normalized = String(raw)
+                .replace(/,/g, '')
+                .replace(/[^0-9+-.]/g, '')
+                .trim();
+
+            if (!keepSign) {
+                normalized = normalized.replace(/[+-]/g, '');
+            }
+
+            if (!normalized || normalized === '+' || normalized === '-' || normalized === '.') return null;
+            const parsed = Number(normalized);
+            return Number.isNaN(parsed) ? null : parsed;
+        }
+
+        function extractTds(trHtml) {
+            const values = [];
+            const tdRegex = /<td[^>]*>([\s\S]*?)<\/td>/gi;
+            let match;
+            while ((match = tdRegex.exec(trHtml)) !== null) {
+                const text = match[1].replace(/<[^>]+>/g, '').replace(/\s+/g, ' ').trim();
+                values.push(text);
+            }
+            return values;
+        }
+
+        function clamp(value, min, max) {
+            return Math.min(max, Math.max(min, value));
+        }
+
+        function calculateTotalScore(stock) {
+            const whaleFlow = Number.isFinite(stock.whaleFlow) ? stock.whaleFlow : 0;
+            const dip = Number.isFinite(stock.dip) ? stock.dip : 0;
+
+            // Base score: proportional to whale flow and dip depth.
+            let score = 45;
+            score += clamp(whaleFlow, -20, 25) * 1.1;
+            score += clamp(dip, 0, 35) * 1.2;
+
+            if (stock.market === 'US') {
+                if (Number.isFinite(stock.shortRatio)) {
+                    if (stock.shortRatio >= 15) score += 10;
+                    else if (stock.shortRatio >= 10) score += 5;
+                }
+
+                if (Number.isFinite(stock.per) && stock.per <= 40) score += 5;
+                if (Number.isFinite(stock.pbr) && stock.pbr <= 10) score += 5;
+            }
+
+            if (stock.market === 'KR') {
+                if (Number.isFinite(stock.shortRatio) && stock.shortRatio >= 3) {
+                    score += 10;
+                }
+
+                if (
+                    Number.isFinite(stock.per) &&
+                    Number.isFinite(stock.pbr) &&
+                    stock.per <= 15 &&
+                    stock.pbr <= 1.5
+                ) {
+                    score += 15;
+                }
+            }
+
+            return Math.round(clamp(score, 0, 99));
+        }
+
+        async function fetchYahooQuote(symbol) {
+            const endpoint = `https://query1.finance.yahoo.com/v7/finance/quote?symbols=${encodeURIComponent(symbol)}`;
+            const response = await fetch(endpoint, { cache: 'no-store' });
+            if (!response.ok) throw new Error('Yahoo quote fetch failed');
+
+            const data = await response.json();
+            const quote = data?.quoteResponse?.result?.[0];
+            if (!quote) throw new Error('Yahoo quote missing');
+
+            return {
+                price: typeof quote.regularMarketPrice === 'number' ? quote.regularMarketPrice : null,
+                per: typeof quote.trailingPE === 'number' ? quote.trailingPE : null,
+                pbr: typeof quote.priceToBook === 'number' ? quote.priceToBook : null,
+                institutionOwn: typeof quote.heldPercentInstitutions === 'number' ? quote.heldPercentInstitutions * 100 : null,
+                shortRatio: typeof quote.shortPercentOfFloat === 'number' ? quote.shortPercentOfFloat * 100 : null
+            };
+        }
+
+        async function fetchNaverKrFlow(stockCode) {
+            const naverUrl = `https://finance.naver.com/item/frgn.naver?code=${encodeURIComponent(stockCode)}`;
+            const proxyUrl = `https://api.allorigins.win/raw?url=${encodeURIComponent(naverUrl)}`;
+            const response = await fetch(proxyUrl, { cache: 'no-store' });
+            if (!response.ok) throw new Error('Naver flow fetch failed');
+
+            const html = await response.text();
+            const rowMatch = html.match(/<tr[^>]*>\s*<td[^>]*>\s*\d{4}\.\d{2}\.\d{2}[\s\S]*?<\/tr>/i);
+            if (!rowMatch) throw new Error('Naver flow row missing');
+
+            const cells = extractTds(rowMatch[0]);
+            if (cells.length < 9) throw new Error('Naver flow row invalid');
+
+            const volume = toNumber(cells[4], false);
+            const institutionNet = toNumber(cells[5], true);
+            const foreignNet = toNumber(cells[6], true);
+            const foreignOwn = toNumber(cells[8], false);
+
+            let whaleFlow = null;
+            if (volume && institutionNet !== null && foreignNet !== null) {
+                whaleFlow = ((institutionNet + foreignNet) / volume) * 100;
+            }
+
+            return {
+                whaleFlow,
+                institutionOwn: foreignOwn
+            };
+        }
+
+        function parsePercentCell(html, label) {
+            const pattern = new RegExp(`>${label}<\\/td><td[^>]*>([^<]+)<`, 'i');
+            const matched = html.match(pattern);
+            if (!matched || !matched[1]) return null;
+
+            const normalized = matched[1].replace('%', '').replace('+', '').replace(/,/g, '').trim();
+            const numeric = Number(normalized);
+            return Number.isNaN(numeric) ? null : numeric;
+        }
+
+        async function fetchFinvizFlow(ticker) {
+            const finvizUrl = `https://finviz.com/quote.ashx?t=${encodeURIComponent(ticker)}`;
+            const proxyUrl = `https://api.allorigins.win/raw?url=${encodeURIComponent(finvizUrl)}`;
+            const response = await fetch(proxyUrl, { cache: 'no-store' });
+            if (!response.ok) throw new Error('Finviz fetch failed');
+
+            const html = await response.text();
+            return {
+                whaleFlow: parsePercentCell(html, 'Inst Trans'),
+                institutionOwn: parsePercentCell(html, 'Inst Own')
+            };
+        }
+
+        async function refreshLiveMetrics() {
+            refreshBtn.disabled = true;
+            refreshBtn.classList.add('opacity-60', 'cursor-not-allowed');
+            lastUpdated.innerText = '최신 데이터 불러오는 중...';
+
+            await Promise.all(
+                db.map(async (stock) => {
+                    try {
+                        const quote = await fetchYahooQuote(stock.yahoo || stock.ticker);
+                        if (quote.price !== null) stock.price = quote.price;
+                        if (quote.per !== null) stock.per = quote.per;
+                        if (quote.pbr !== null) stock.pbr = quote.pbr;
+                        if (quote.institutionOwn !== null) stock.institutionOwn = quote.institutionOwn;
+                        if (quote.shortRatio !== null) stock.shortRatio = quote.shortRatio;
+                    } catch (_) {
+                        // Keep previous values when quote API is unavailable.
+                    }
+
+                    if (stock.market === 'US') {
+                        try {
+                            const flow = await fetchFinvizFlow(stock.ticker);
+                            stock.whaleFlow = flow.whaleFlow;
+                            stock.institutionOwn = flow.institutionOwn;
+                        } catch (_) {
+                            // Keep previous values when flow API is unavailable.
+                        }
+                    } else if (stock.market === 'KR' && /^\d{6}$/.test(stock.ticker)) {
+                        try {
+                            const flow = await fetchNaverKrFlow(stock.ticker);
+                            if (flow.whaleFlow !== null) stock.whaleFlow = flow.whaleFlow;
+                            if (flow.institutionOwn !== null) stock.institutionOwn = flow.institutionOwn;
+                        } catch (_) {
+                            // Keep previous KR flow values when source is unavailable.
+                        }
+                    }
+                })
+            );
+
+            applyFilters();
+            lastUpdated.innerText = `업데이트: ${new Date().toLocaleTimeString('ko-KR', { hour: '2-digit', minute: '2-digit', second: '2-digit' })}`;
+            refreshBtn.disabled = false;
+            refreshBtn.classList.remove('opacity-60', 'cursor-not-allowed');
+        }
+
+        function renderCards(data) {
+            elContainer.innerHTML = '';
+            elCount.innerText = data.length;
+
+            data.forEach(stock => {
+                const totalScore = calculateTotalScore(stock);
+                const aiBadgeColor = totalScore >= 90 ? "from-purple-600 to-indigo-600 shadow-purple-200"
+                    : (totalScore >= 80 ? "from-blue-500 to-cyan-500 shadow-blue-100"
+                    : "from-slate-400 to-slate-500");
+
+                const cardHtml = `
+                    <div class="bg-white rounded-2xl p-5 shadow-sm border border-slate-200 hover:shadow-lg transition-all flex flex-col justify-between h-full relative">
+                        <div class="flex justify-between items-start mb-4">
+                            <div>
+                                <h3 class="font-extrabold text-xl text-slate-800">${stock.name}</h3>
+                                <div class="mt-1 flex items-center gap-2">
+                                    <span class="text-xs font-medium text-slate-500">${stock.ticker}</span>
+                                    <span class="text-[10px] font-semibold px-2 py-0.5 rounded-full bg-slate-100 text-slate-600">${stock.sector}</span>
+                                </div>
+                            </div>
+                            <div class="flex flex-col items-center justify-center bg-gradient-to-br ${aiBadgeColor} text-white rounded-xl px-4 py-2 shadow-md">
+                                <span class="text-[9px] font-bold opacity-90 mb-0.5">전략 점수</span>
+                                <span class="text-2xl font-black leading-none">${totalScore}</span>
+                            </div>
+                        </div>
+                        <div class="mb-4">
+                            <span class="bg-rose-50 border border-rose-100 text-rose-600 text-xs font-bold px-3 py-1 rounded">하락률: -${stock.dip}%</span>
+                        </div>
+                        <div class="grid grid-cols-3 gap-2 mb-2">
+                            <div class="rounded-lg border border-slate-200 bg-slate-50 p-2 text-center">
+                                <div class="text-[10px] font-semibold text-slate-500">현재가</div>
+                                <div class="text-sm font-bold text-slate-800 mt-0.5">${formatPrice(stock)}</div>
+                            </div>
+                            <div class="rounded-lg border border-slate-200 bg-slate-50 p-2 text-center">
+                                <div class="text-[10px] font-semibold text-slate-500">PER</div>
+                                <div class="text-sm font-bold text-slate-800 mt-0.5">${formatMetric(stock.per)}</div>
+                            </div>
+                            <div class="rounded-lg border border-slate-200 bg-slate-50 p-2 text-center">
+                                <div class="text-[10px] font-semibold text-slate-500">PBR</div>
+                                <div class="text-sm font-bold text-slate-800 mt-0.5">${formatMetric(stock.pbr)}</div>
+                            </div>
+                        </div>
+                        <div class="grid grid-cols-3 gap-2 mb-4">
+                            <div class="rounded-lg border border-blue-100 bg-blue-50 p-2 text-center">
+                                <div class="text-[10px] font-semibold text-blue-700">고래/기관 수급</div>
+                                <div class="text-sm font-bold text-blue-900 mt-0.5">${formatPercent(stock.whaleFlow, true)}</div>
+                            </div>
+                            <div class="rounded-lg border border-sky-100 bg-sky-50 p-2 text-center">
+                                <div class="text-[10px] font-semibold text-sky-700">기관/외인 보유</div>
+                                <div class="text-sm font-bold text-sky-900 mt-0.5">${formatPercent(stock.institutionOwn)}</div>
+                            </div>
+                            <div class="rounded-lg border border-amber-100 bg-amber-50 p-2 text-center">
+                                <div class="text-[10px] font-semibold text-amber-700">공매도 비율</div>
+                                <div class="text-sm font-bold text-amber-900 mt-0.5">${formatPercent(stock.shortRatio)}</div>
+                            </div>
+                        </div>
+                        <div class="mt-auto pt-3 border-t border-slate-100">
+                            <a href="${stock.url}" target="_blank" class="block w-full text-center bg-slate-800 hover:bg-slate-900 text-white text-sm font-bold py-2.5 rounded-lg transition-colors">
+                                🔍 실시간 차트 확인
+                            </a>
+                        </div>
+                    </div>
+                `;
+                elContainer.insertAdjacentHTML('beforeend', cardHtml);
+            });
+        }
+
+        function applyFilters() {
+            const sector = filterSector.value;
+            const minAi = parseInt(filterAi.value, 10);
+            const minDip = parseInt(filterDip.value, 10);
+
+            document.getElementById('ai-val').innerText = minAi;
+            document.getElementById('dip-val').innerText = minDip === 0 ? '전체' : `-${minDip}% 이상`;
+
+            const filteredData = db.filter(stock => {
+                const totalScore = calculateTotalScore(stock);
+                if (sector !== 'ALL' && stock.sector !== sector) return false;
+                if (totalScore < minAi) return false;
+                if (stock.dip < minDip) return false;
+                return true;
+            });
+
+            filteredData.sort((a, b) => calculateTotalScore(b) - calculateTotalScore(a));
+            renderCards(filteredData);
+        }
+
+        filterSector.addEventListener('input', applyFilters);
+        filterAi.addEventListener('input', applyFilters);
+        filterDip.addEventListener('input', applyFilters);
+        refreshBtn.addEventListener('click', refreshLiveMetrics);
+
+        applyFilters();
+        refreshLiveMetrics();
+        setInterval(refreshLiveMetrics, AUTO_REFRESH_MS);
+
+        if ('serviceWorker' in navigator) {
+            window.addEventListener('load', () => {
+                navigator.serviceWorker.register('./service-worker.js').catch(() => {
+                    // Ignore service worker registration failures.
+                });
+            });
+        }
+    </script>
+</body>
+</html>
